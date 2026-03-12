@@ -3,11 +3,22 @@ import '../../../../data/repositories/songs/song_repository.dart';
 import '../../../states/player_state.dart';
 import '../../../../model/songs/song.dart';
 
+class AsyncValue<T> {
+  final T? data;
+  final Object? error;
+  final bool isLoading;
+
+  AsyncValue.loading() : data = null, error = null, isLoading = true;
+  AsyncValue.data(this.data) : error = null, isLoading = false;
+  AsyncValue.error(this.error) : data = null, isLoading = false;
+}
+
 class LibraryViewModel extends ChangeNotifier {
   final SongRepository songRepository;
   final PlayerState playerState;
   List<Song>? _songs;
 
+  AsyncValue<List<Song>> songsState = AsyncValue.loading();
   LibraryViewModel({required this.songRepository, required this.playerState}) {
     playerState.addListener(notifyListeners);
 
@@ -23,10 +34,16 @@ class LibraryViewModel extends ChangeNotifier {
     super.dispose();
   }
 
-  void _init() async {
+  Future<void> _init() async {
     // 1 - Fetch songs
-    _songs = await songRepository.fetchSongs();
-
+    songsState = AsyncValue.loading();
+    notifyListeners();
+    try {
+      final fetchedSongs = await songRepository.fetchSongs();
+      songsState = AsyncValue.data(fetchedSongs);
+    } catch (e) {
+      songsState = AsyncValue.error(e);
+    }
     // 2 - notify listeners
     notifyListeners();
   }
@@ -35,4 +52,7 @@ class LibraryViewModel extends ChangeNotifier {
 
   void start(Song song) => playerState.start(song);
   void stop(Song song) => playerState.stop();
+  void retry(){
+    _init();
+  }
 }
